@@ -1,39 +1,27 @@
 package principal;
 
 import modelo.*;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
+import servico.RestauranteService;
+
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
+/** Interface de console. Toda a regra de negócio está em RestauranteService. */
 public class Main {
-    
-    static List<Cliente> clientes = new ArrayList<>();
-    static List<Pedido> pedidos = new ArrayList<>();
-    static List<ItemCardapio> cardapio = new ArrayList<>();
-    static List<Funcionario> funcionarios = new ArrayList<>();
-    
-    static Gerente gerente;
-    static Manobrista manobrista;
-    static Entregador entregador;
-    
-    static Scanner scanner = new Scanner(System.in);
+
+    private static final RestauranteService service = new RestauranteService();
+    private static final Scanner scanner = new Scanner(System.in);
 
     public static void main(String[] args) {
-        popularDadosIniciais();
         int opcao = -1;
-
         while (opcao != 0) {
             System.out.println("\n--- MENU PRINCIPAL ---");
             System.out.println("1. Fazer Novo Pedido (Mesa ou Entrega)");
             System.out.println("2. Gerenciar Pedido Ativo");
             System.out.println("3. Emitir Relatórios");
             System.out.println("0. Sair");
-            System.out.print("Escolha uma opção: ");
-            
-            opcao = scanner.nextInt();
-            scanner.nextLine(); // Limpar buffer
+            opcao = lerInt("Escolha uma opção: ");
 
             switch (opcao) {
                 case 1: fazerPedido(); break;
@@ -46,57 +34,106 @@ public class Main {
     }
 
     // ============================================================
-    // 1. FAZER PEDIDO (Mesa ou Entrega)
+    // Leitura segura de dados
+    // ============================================================
+    private static int lerInt(String mensagem) {
+        while (true) {
+            System.out.print(mensagem);
+            String linha = scanner.nextLine().trim();
+            try {
+                return Integer.parseInt(linha);
+            } catch (NumberFormatException e) {
+                System.out.println("Digite um número válido.");
+            }
+        }
+    }
+
+    private static String lerTexto(String mensagem) {
+        while (true) {
+            System.out.print(mensagem);
+            String linha = scanner.nextLine().trim();
+            if (!linha.isEmpty()) return linha;
+            System.out.println("Este campo não pode ficar vazio.");
+        }
+    }
+
+    // ============================================================
+    // 1. FAZER PEDIDO
     // ============================================================
     private static void fazerPedido() {
-        System.out.print("Nome do Cliente: ");
-        String nomeCliente = scanner.nextLine();
-        Cliente c = new Cliente(clientes.size() + 1, nomeCliente);
-        clientes.add(c);
-        
-        Garcom garcom = (Garcom) funcionarios.get(0);
-        Pedido p = new Pedido(pedidos.size() + 1, c, garcom);
-        
+        String nomeCliente = lerTexto("Nome do Cliente: ");
+
         System.out.println("\nTipo de pedido:");
         System.out.println("1. Mesa");
         System.out.println("2. Entrega a domicílio");
-        System.out.print("Opção: ");
-        int tipo = scanner.nextInt();
-        scanner.nextLine();
-        
-        if (tipo == 1) {
-            Mesa mesa = new Mesa(pedidos.size() + 1);
-            mesa.ocupar(LocalDateTime.now());
-            p.setMesa(mesa);
-            System.out.println("Pedido #" + p.getId() + " criado para " + c.getNome() + " na Mesa " + mesa.getNumero() + "!");
-        } else {
-            // --- AQUI FOI AJUSTADO O NÚMERO COMO INT ---
-            System.out.print("Rua: ");
-            String rua = scanner.nextLine();
-            System.out.print("Número: ");
-            int numero = scanner.nextInt();
-            scanner.nextLine(); // Limpar buffer
-            System.out.print("Bairro: ");
-            String bairro = scanner.nextLine();
-            
-            Endereco endereco = new Endereco(rua, numero, bairro);
-            p.setEnderecoEntrega(endereco);
-            
-            System.out.println("Pedido #" + p.getId() + " criado para ENTREGA em: " + endereco.getEnderecoCompleto());
+        int tipo = lerInt("Opção: ");
+
+        try {
+            if (tipo == 1) {
+                Mesa mesa = escolherMesa();
+                if (mesa == null) return;
+                Garcom garcom = escolherGarcomDaMesa(mesa);
+                Pedido p = service.criarPedidoMesa(nomeCliente, garcom, mesa);
+                System.out.println("Pedido #" + p.getId() + " criado para " + p.getCliente().getNome()
+                        + " na Mesa " + mesa.getNumero() + " (atendido por " + garcom.getNome() + ")!");
+            } else if (tipo == 2) {
+                String rua = lerTexto("Rua: ");
+                int numero = lerInt("Número: ");
+                String bairro = lerTexto("Bairro: ");
+                Endereco endereco = new Endereco(rua, numero, bairro);
+                Pedido p = service.criarPedidoEntrega(nomeCliente, service.getTelefonista(), endereco);
+                System.out.println("Pedido #" + p.getId() + " criado para ENTREGA em: "
+                        + endereco.getEnderecoCompleto() + " (atendido por " + service.getTelefonista().getNome() + ")");
+            } else {
+                System.out.println("Tipo de pedido inválido.");
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            System.out.println("❌ " + e.getMessage());
         }
-        
-        pedidos.add(p);
+    }
+
+    private static Garcom escolherGarcomDaMesa(Mesa mesa) {
+        List<Garcom> garcons = service.getGarconsDaMesa(mesa);
+        if (garcons.size() == 1) return garcons.get(0);
+
+        System.out.println("\n--- GARÇONS DA REGIÃO " + service.nomeRegiaoDaMesa(mesa).toUpperCase() + " ---");
+        for (int i = 0; i < garcons.size(); i++) {
+            Garcom g = garcons.get(i);
+            System.out.println((i + 1) + ". " + g.getNome() + (g.isExclusivoBebida() ? " (só bebidas)" : ""));
+        }
+        while (true) {
+            int esc = lerInt("Escolha o garçom: ");
+            if (esc >= 1 && esc <= garcons.size()) return garcons.get(esc - 1);
+            System.out.println("Garçom inválido.");
+        }
+    }
+
+    private static Mesa escolherMesa() {
+        System.out.println("\n--- MESAS ---");
+        for (Mesa m : service.getMesas()) {
+            System.out.println("Mesa " + m.getNumero() + " (" + service.nomeRegiaoDaMesa(m) + ")"
+                    + (m.isOcupada() ? " [OCUPADA]" : " [livre]"));
+        }
+        int numero = lerInt("Número da mesa (0 para cancelar): ");
+        if (numero == 0) return null;
+        for (Mesa m : service.getMesas()) {
+            if (m.getNumero() == numero) {
+                if (m.isOcupada()) {
+                    System.out.println("❌ A mesa " + numero + " está ocupada.");
+                    return null;
+                }
+                return m;
+            }
+        }
+        System.out.println("❌ Mesa inexistente.");
+        return null;
     }
 
     // ============================================================
     // 2. GERENCIAR PEDIDO ATIVO
     // ============================================================
     private static void gerenciarPedidoAtivo() {
-        List<Pedido> ativos = new ArrayList<>();
-        for (Pedido p : pedidos) {
-            if (!p.isPago()) ativos.add(p);
-        }
-
+        List<Pedido> ativos = service.getPedidosAtivos();
         if (ativos.isEmpty()) {
             System.out.println("Nenhum pedido em aberto.");
             return;
@@ -105,13 +142,10 @@ public class Main {
         System.out.println("\n--- PEDIDOS ATIVOS ---");
         for (int i = 0; i < ativos.size(); i++) {
             Pedido p = ativos.get(i);
-            String tipo = p.getMesa() != null ? "Mesa" : "Entrega";
+            String tipo = p.getMesa() != null ? "Mesa " + p.getMesa().getNumero() : "Entrega";
             System.out.println((i + 1) + ". Pedido #" + p.getId() + " - " + p.getCliente().getNome() + " (" + tipo + ")");
         }
-        System.out.print("Escolha o pedido (0 para voltar): ");
-        int escolha = scanner.nextInt();
-        scanner.nextLine();
-
+        int escolha = lerInt("Escolha o pedido (0 para voltar): ");
         if (escolha <= 0 || escolha > ativos.size()) return;
         Pedido pedido = ativos.get(escolha - 1);
 
@@ -120,174 +154,131 @@ public class Main {
             System.out.println("\n--- PEDIDO #" + pedido.getId() + " (" + pedido.getCliente().getNome() + ") ---");
             System.out.println("1. Adicionar Item");
             System.out.println("2. Registrar Devolução");
-            System.out.println("3. Emitir Nota e Pagar");
+            System.out.println("3. Marcar como Entregue/Servido");
+            System.out.println("4. Ver Resumo");
+            System.out.println("5. Emitir Nota e Pagar");
             System.out.println("0. Voltar");
-            System.out.print("Opção: ");
-            subOpcao = scanner.nextInt();
-            scanner.nextLine();
+            subOpcao = lerInt("Opção: ");
 
             switch (subOpcao) {
                 case 1: adicionarItem(pedido); break;
                 case 2: registrarDevolucao(pedido); break;
-                case 3: emitirNota(pedido); subOpcao = 0; break;
+                case 3: marcarEntregue(pedido); break;
+                case 4: pedido.exibirResumo(); break;
+                case 5:
+                    if (emitirNota(pedido)) subOpcao = 0;
+                    break;
+                case 0: break;
+                default: System.out.println("Opção inválida!");
             }
         }
     }
 
-    // ============================================================
-    // 3. ADICIONAR ITEM — VALIDAÇÃO DO DIA DA SEMANA
-    // ============================================================
-   private static void adicionarItem(Pedido pedido) {
-    String hoje = getDiaDaSemanaHoje();
-    System.out.println("\n--- CARDÁPIO (Hoje é " + hoje + ") ---");
-    
-    for (int i = 0; i < cardapio.size(); i++) {
-        ItemCardapio item = cardapio.get(i);
-        
-        // REGRA: Se for "Todos", está sempre disponível
-        boolean disponivel = item.getDiaDisponivel().equalsIgnoreCase("Todos")
-                          || item.getDiaDisponivel().equalsIgnoreCase(hoje);
-        
-        String status = disponivel ? "DISPONÍVEL" : "INDISPONÍVEL hoje";
-        System.out.println((i + 1) + ". " + item.getNome() + " - R$ " + item.getPreco() + " [" + status + "]");
-    }
-    
-    System.out.print("Escolha: ");
-    int esc = scanner.nextInt();
-    scanner.nextLine();
-    
-    if (esc > 0 && esc <= cardapio.size()) {
-        ItemCardapio itemEscolhido = cardapio.get(esc - 1);
-        
-        // VALIDAÇÃO: só bloqueia se NÃO for "Todos" E o dia não bater
-        boolean disponivel = itemEscolhido.getDiaDisponivel().equalsIgnoreCase("Todos")
-                          || itemEscolhido.getDiaDisponivel().equalsIgnoreCase(hoje);
-        
-        if (!disponivel) {
-            System.out.println("❌ ERRO: '" + itemEscolhido.getNome() 
-                + "' só está disponível " + itemEscolhido.getDiaDisponivel() + ".");
-            return;
+    private static void adicionarItem(Pedido pedido) {
+        List<ItemCardapio> cardapio = service.getCardapio();
+        System.out.println("\n--- CARDÁPIO (Hoje é " + RestauranteService.diaDaSemanaHoje() + ") ---");
+        for (int i = 0; i < cardapio.size(); i++) {
+            ItemCardapio item = cardapio.get(i);
+            String status = service.itemDisponivelHoje(item)
+                    ? "DISPONÍVEL"
+                    : "INDISPONÍVEL hoje (" + item.getDiaDisponivel() + ")";
+            System.out.println((i + 1) + ". " + item.getNome()
+                    + " - R$ " + String.format("%.2f", item.getPreco()) + " [" + status + "]");
         }
-        
-        pedido.adicionarItem(itemEscolhido);
-        System.out.println("✅ Item adicionado!");
-    }
-}                 
+        int esc = lerInt("Escolha (0 para cancelar): ");
+        if (esc < 1 || esc > cardapio.size()) return;
 
-    private static String getDiaDaSemanaHoje() {
-        switch (LocalDate.now().getDayOfWeek()) {
-            case MONDAY: return "Segunda";
-            case TUESDAY: return "Terça";
-            case WEDNESDAY: return "Quarta";
-            case THURSDAY: return "Quinta";
-            case FRIDAY: return "Sexta";
-            case SATURDAY: return "Sábado";
-            case SUNDAY: return "Domingo";
-            default: return "";
+        try {
+            service.adicionarItem(pedido, cardapio.get(esc - 1));
+            System.out.println("✅ Item adicionado!");
+        } catch (IllegalStateException e) {
+            System.out.println("❌ ERRO: " + e.getMessage());
         }
     }
 
-    // ============================================================
-    // 4. DEVOLUÇÃO
-    // ============================================================
     private static void registrarDevolucao(Pedido pedido) {
         List<ItemPedido> itens = pedido.getItens();
-        if (itens.isEmpty()) { System.out.println("O pedido não tem itens."); return; }
-        
+        if (itens.isEmpty()) {
+            System.out.println("O pedido não tem itens.");
+            return;
+        }
         System.out.println("\n--- DEVOLUÇÃO ---");
         for (int i = 0; i < itens.size(); i++) {
             String status = itens.get(i).isDevolvido() ? " [JÁ DEVOLVIDO]" : "";
             System.out.println((i + 1) + ". " + itens.get(i).getItem().getNome() + status);
         }
-        System.out.print("Escolha o item: ");
-        int esc = scanner.nextInt();
-        scanner.nextLine();
-        
-        if (esc > 0 && esc <= itens.size()) {
-            System.out.print("Motivo: ");
-            String motivo = scanner.nextLine();
-            itens.get(esc - 1).registrarDevolucao(motivo);
+        int esc = lerInt("Escolha o item (0 para cancelar): ");
+        if (esc < 1 || esc > itens.size()) return;
+
+        String motivo = lerTexto("Motivo: ");
+        try {
+            service.registrarDevolucao(pedido, esc - 1, motivo);
             System.out.println("Devolução registrada!");
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            System.out.println("❌ " + e.getMessage());
         }
     }
 
-    // ============================================================
-    // 5. EMITIR NOTA — AQUI ENTRA A LÓGICA DO ENTREGADOR
-    // ============================================================
-    private static void emitirNota(Pedido pedido) {
-        pedido.registrarEntrega(LocalDateTime.now().plusMinutes(15));
-        
+    private static void marcarEntregue(Pedido pedido) {
+        try {
+            service.marcarEntregue(pedido);
+            System.out.println("✅ Pedido marcado como entregue/servido. Tempo de atendimento: "
+                    + pedido.calcularTempoAtendimento() + " min.");
+        } catch (IllegalStateException e) {
+            System.out.println("❌ " + e.getMessage());
+        }
+    }
+
+    /** Retorna true se o pedido foi pago (e portanto deixa de ser ativo). */
+    private static boolean emitirNota(Pedido pedido) {
         System.out.println("\n--- PAGAMENTO ---");
-        System.out.println("1. Cartão | 2. Dinheiro");
-        System.out.print("Opção: ");
-        int esc = scanner.nextInt();
-        FormaPagamento pagamento = (esc == 1) ? new Cartao() : new Dinheiro();
-        
-        List<Pedido> lista = new ArrayList<>();
-        lista.add(pedido);
-        Nota nota = new Nota(pedido.getCliente(), lista);
-        nota.emitirNota(pagamento, gerente, manobrista);
-        
-        pedido.setPago(true);
+        List<String> formas = service.getNomesFormasPagamento();
+        for (int i = 0; i < formas.size(); i++) {
+            System.out.println((i + 1) + ". " + formas.get(i));
+        }
+        int esc = lerInt("Opção: ");
+        if (esc < 1 || esc > formas.size()) {
+            System.out.println("Forma de pagamento inválida.");
+            return false;
+        }
+        FormaPagamento pagamento = service.criarFormaPagamento(formas.get(esc - 1));
 
-        // REGRA: Se for entrega, o Entregador recebe a rota!
-        if (pedido.getEnderecoEntrega() != null) {
-            List<Pedido> entregas = new ArrayList<>();
-            entregas.add(pedido);
-            System.out.println("\n[SISTEMA]: Acionando entregador...");
-            entregador.realizarEntrega(entregas);
+        try {
+            return service.pagar(pedido, pagamento);
+        } catch (IllegalStateException e) {
+            System.out.println("❌ " + e.getMessage());
+            return false;
         }
     }
 
     // ============================================================
-    // 6. RELATÓRIOS
+    // 3. RELATÓRIOS
     // ============================================================
     private static void emitirRelatorios() {
         System.out.println("\n--- RELATÓRIOS ---");
-        if (pedidos.isEmpty()) { System.out.println("Nenhum pedido registrado."); return; }
-
-        // (a) Tempo médio por garçom
-        System.out.println("\n(a) Tempo Médio de Atendimento por Garçom:");
-        double soma = 0; int count = 0;
-        for (Pedido p : pedidos) {
-            if (p.getAtendente() != null) { soma += p.calcularTempoAtendimento(); count++; }
+        if (service.getPedidos().isEmpty()) {
+            System.out.println("Nenhum pedido registrado.");
+            return;
         }
-        if (count > 0) System.out.printf("   Média: %.1f min\n", (soma / count));
-        else System.out.println("   Sem dados.");
 
-        // (b) Itens mais devolvidos
-        System.out.println("\n(b) Itens mais devolvidos:");
-        List<String> nomes = new ArrayList<>();
-        List<Integer> contagem = new ArrayList<>();
-        for (Pedido p : pedidos) {
-            for (ItemPedido ip : p.getItens()) {
-                if (ip.isDevolvido()) {
-                    String nome = ip.getItem().getNome();
-                    int idx = nomes.indexOf(nome);
-                    if (idx >= 0) contagem.set(idx, contagem.get(idx) + 1);
-                    else { nomes.add(nome); contagem.add(1); }
-                }
+        System.out.println("\n(a) Tempo Médio de Atendimento por Garçom (pedidos de mesa):");
+        Map<String, Double> medias = service.tempoMedioPorGarcom();
+        if (medias.isEmpty()) {
+            System.out.println("   Sem dados (nenhum pedido entregue ainda).");
+        } else {
+            for (Map.Entry<String, Double> e : medias.entrySet()) {
+                System.out.printf("   %s: %.1f min%n", e.getKey(), e.getValue());
             }
         }
-        if (nomes.isEmpty()) System.out.println("   Nenhum item devolvido.");
-        else for (int i = 0; i < nomes.size(); i++) System.out.println("   " + nomes.get(i) + ": " + contagem.get(i) + "x");
-    }
 
-    // ============================================================
-    // 7. DADOS INICIAIS
-    // ============================================================
-    private static void popularDadosIniciais() {
-        // Cardápio de exemplo
-        cardapio.add(new Prato("Filé Mal Passado", 50.0, "Todos", "Mal Passado"));
-        cardapio.add(new Bebida("Suco de Laranja", 10.0, "Todos", true));
-        cardapio.add(new Prato("Feijoada", 40.0, "Sabádo",   "Bem Passado")); // Só no sabádo!
-        cardapio.add(new Prato("Risoto", 35.0, "Quarta", "Ao Ponto")); // Só na quarta!
-        
-        funcionarios.add(new Garcom(10, "Carlos Silva", false));
-        gerente = new Gerente(2, "Roberto (Gerente)");
-        manobrista = new Manobrista(3, "José (Manobrista)");
-        
-        // --- AQUI FOI AJUSTADO O CONSTRUTOR DO ENTREGADOR ---
-        entregador = new Entregador(4, "Pedro (Entregador)", true);
+        System.out.println("\n(b) Itens mais devolvidos:");
+        Map<String, Integer> devolvidos = service.itensDevolvidos();
+        if (devolvidos.isEmpty()) {
+            System.out.println("   Nenhum item devolvido.");
+        } else {
+            for (Map.Entry<String, Integer> e : devolvidos.entrySet()) {
+                System.out.println("   " + e.getKey() + ": " + e.getValue() + "x");
+            }
+        }
     }
 }

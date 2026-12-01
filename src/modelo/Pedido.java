@@ -3,6 +3,7 @@ package modelo;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class Pedido {
@@ -10,13 +11,14 @@ public class Pedido {
     private Cliente cliente;
     private Mesa mesa;
     // POLIMORFISMO: O atendente pode ser um Garcom ou uma Telefonista
-    private Funcionario atendente; 
-    // AGREGAÇÃO: O pedido tem uma lista de itens do cardápio
-    private List<ItemPedido> itens; 
+    private Funcionario atendente;
+    // COMPOSIÇÃO: o pedido é composto por ItemPedido (que referenciam o cardápio)
+    private List<ItemPedido> itens;
     private Endereco enderecoEntrega;
     private LocalDateTime horaPedido;
     private LocalDateTime horaEntrega;
     private LocalDateTime dataHoraAgendada;
+    private boolean pago = false;
 
     public Pedido(int id, Cliente cliente, Funcionario atendente) {
         this.id = id;
@@ -30,17 +32,22 @@ public class Pedido {
         this.itens.add(new ItemPedido(item));
     }
 
-    public void registrarEntrega(LocalDateTime horaEntrega){
+    public void registrarEntrega(LocalDateTime horaEntrega) {
         this.horaEntrega = horaEntrega;
     }
-    public long calcularTempoAtendimento() {
-            if (horaPedido == null || horaEntrega == null) {
-                return 0;
-            }
-            return Duration.between(horaPedido, horaEntrega).toMinutes();
-        }
 
-    // Método auxiliar para a Nota calcular o valor
+    public boolean isEntregue() {
+        return horaEntrega != null;
+    }
+
+    public long calcularTempoAtendimento() {
+        if (horaPedido == null || horaEntrega == null) {
+            return 0;
+        }
+        return Duration.between(horaPedido, horaEntrega).toMinutes();
+    }
+
+    // Método auxiliar para a Nota calcular o valor (itens devolvidos não contam)
     public double calcularTotal() {
         double total = 0;
         for (ItemPedido itemPedido : itens) {
@@ -50,7 +57,6 @@ public class Pedido {
         }
         return total;
     }
-
 
     public void exibirResumo() {
         System.out.println("\n--- PEDIDO #" + id + " ---");
@@ -68,60 +74,40 @@ public class Pedido {
         System.out.println("Itens:");
         for (ItemPedido ip : itens) {
             String status = ip.isDevolvido() ? " [DEVOLVIDO: " + ip.getMotivoDevolucao() + "]" : "";
-            System.out.println(" - " + ip.getItem().getNome() + " | R$ " + ip.getItem().getPreco() + status);
+            System.out.println(" - " + ip.getItem().getNome()
+                    + " | R$ " + String.format("%.2f", ip.getItem().getPreco()) + status);
         }
-        System.out.println("Total (itens não devolvidos): R$ " + calcularTotal());
+        System.out.println("Total (itens não devolvidos): R$ " + String.format("%.2f", calcularTotal()));
         if (horaEntrega != null) {
             System.out.println("Tempo de atendimento: " + calcularTempoAtendimento() + " min");
         }
     }
 
-    
-    public int getId() {
-    return id;
-    }
-    public void setId (int id){
-        this.id = id;
-    }
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
 
-    public Cliente getCliente() {
-        return cliente;
-    }
-    public void setCliente(Cliente cliente){
-        this.cliente = cliente;
-    }
+    public Cliente getCliente() { return cliente; }
+    public void setCliente(Cliente cliente) { this.cliente = cliente; }
 
-    public Funcionario getAtendente() {
-        return atendente;
-    }
-    
-    public LocalDateTime getHoraPedido() {
-        return horaPedido;
-    }
+    public Funcionario getAtendente() { return atendente; }
 
-    public void setHoraPedido(LocalDateTime horaPedido) {
-        this.horaPedido = horaPedido;
-    }
+    public LocalDateTime getHoraPedido() { return horaPedido; }
+    public void setHoraPedido(LocalDateTime horaPedido) { this.horaPedido = horaPedido; }
 
-    public List<ItemPedido> getItens() {
-        return itens;
-    }
+    public LocalDateTime getHoraEntrega() { return horaEntrega; }
 
-    public Mesa getMesa() {
-        return mesa;
-    }
-    public void setMesa(Mesa mesa) {
-        this.mesa = mesa;
-    }
+    public LocalDateTime getDataHoraAgendada() { return dataHoraAgendada; }
+    public void setDataHoraAgendada(LocalDateTime dataHoraAgendada) { this.dataHoraAgendada = dataHoraAgendada; }
 
-    public Endereco getEnderecoEntrega() {
-        return enderecoEntrega;
-    }
-    public void setEnderecoEntrega(Endereco enderecoEntrega) {
-        this.enderecoEntrega = enderecoEntrega;
-    }
-    private boolean pago = false;
+    // Lista somente leitura: itens só entram por adicionarItem()
+    public List<ItemPedido> getItens() { return Collections.unmodifiableList(itens); }
+
+    public Mesa getMesa() { return mesa; }
+    public void setMesa(Mesa mesa) { this.mesa = mesa; }
+
+    public Endereco getEnderecoEntrega() { return enderecoEntrega; }
+    public void setEnderecoEntrega(Endereco enderecoEntrega) { this.enderecoEntrega = enderecoEntrega; }
+
     public boolean isPago() { return pago; }
     public void setPago(boolean pago) { this.pago = pago; }
-    
 }

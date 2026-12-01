@@ -52,8 +52,12 @@ public class Nota {
         return this.tempoPermanencia;
     }
 
-    // Polimorfismo na FormaPagamento + Regra do Gerente acionando o Manobrista
-    public void emitirNota(FormaPagamento pagamento, Gerente gerente, Manobrista manobrista) {
+    /**
+     * Polimorfismo na FormaPagamento + regra do Gerente acionando o Manobrista.
+     * Retorna true apenas se o pagamento foi aprovado.
+     * O manobrista só é acionado quando há cliente na mesa (pedido de entrega não tem carro no local).
+     */
+    public boolean emitirNota(FormaPagamento pagamento, Gerente gerente, Manobrista manobrista) {
         calcularTotal();
         calcularTempoMedioAtendimento();
         calcularTempoPermanencia();
@@ -65,41 +69,32 @@ public class Nota {
         System.out.println("Tempo de Permanência: " + tempoPermanencia + " min");
 
         boolean pago = pagamento.processarPagamento(valorTotal);
+        if (!pago) {
+            System.out.println("Pagamento recusado. A nota continua em aberto.");
+            return false;
+        }
 
-        if (pago) {
-            System.out.println("Nota paga com sucesso!");
-            if (gerente != null && manobrista != null) {
-                gerente.ordenarBuscarAutomovel(manobrista, cliente);
-            }
-            for (Pedido p : pedidos) {
-                if (p.getMesa() != null && p.getMesa().isOcupada()) {
+        System.out.println("Nota paga com sucesso!");
+
+        boolean temMesa = false;
+        for (Pedido p : pedidos) {
+            if (p.getMesa() != null) {
+                temMesa = true;
+                if (p.getMesa().isOcupada()) {
                     p.getMesa().liberar();
                 }
             }
         }
+        if (temMesa && gerente != null && manobrista != null) {
+            gerente.ordenarBuscarAutomovel(manobrista, cliente);
+        }
+        return true;
     }
 
-    public Cliente getCliente() {
-        return cliente;
-    }
-
-    public List<Pedido> getPedidos() {
-        return pedidos;
-    }
-
-    public double getValorTotal() {
-        return valorTotal;
-    }
-
-    public double getTempoMedioAtendimento() {
-        return tempoMedioAtendimento;
-    }
-
-    public long getTempoPermanencia() {
-        return tempoPermanencia;
-    }
-
-    public void setTempoPermanencia(long tempoPermanencia) {
-        this.tempoPermanencia = tempoPermanencia;
-    }
+    public Cliente getCliente() { return cliente; }
+    public List<Pedido> getPedidos() { return pedidos; }
+    public double getValorTotal() { return valorTotal; }
+    public double getTempoMedioAtendimento() { return tempoMedioAtendimento; }
+    public long getTempoPermanencia() { return tempoPermanencia; }
+    public void setTempoPermanencia(long tempoPermanencia) { this.tempoPermanencia = tempoPermanencia; }
 }
